@@ -1,0 +1,53 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+      - build-exe
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller and pywebview
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller pywebview
+
+      - name: Build snowman.exe with PyInstaller
+        run: |
+          pyinstaller --onefile --noconsole --name snowman `
+            --collect-all webview `
+            --collect-all clr_loader `
+            --collect-all pythonnet `
+            snowman.py
+
+      - name: Prepare package with overlay files
+        run: |
+          if (!(Test-Path "dist\snowman.exe")) {
+            throw "dist\snowman.exe was not produced."
+          }
+          New-Item -ItemType Directory -Force -Path "package" | Out-Null
+          Copy-Item "dist\snowman.exe" "package\"
+          Copy-Item "index-v6.html" "package\"
+          Copy-Item "snowman_server.ps1" "package\"
+          Copy-Item "snowman.bat" "package\"
+          Get-Item "package\snowman.exe" | Select-Object Name, Length
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: snowman-windows-exe
+          path: package/*
+          if-no-files-found: error
